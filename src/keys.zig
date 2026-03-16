@@ -2,6 +2,33 @@ const std = @import("std");
 const x25519 = std.crypto.dh.X25519;
 const KeyPair = std.crypto.dh.X25519.KeyPair;
 
+pub fn generatePrivate(io: std.Io, to: *std.Io.Writer) !KeyPair {
+    var data: [96]u8 = undefined;
+
+    var seed: [32]u8 = undefined;
+    io.random(&seed);
+
+    const pair = try KeyPair.generateDeterministic(seed);
+    const public = pair.public_key;
+
+    var checksum: [32]u8 = undefined;
+
+    var hasher = std.crypto.hash.Blake3.init(.{});
+    hasher.update(&seed);
+    hasher.update(&public);
+    hasher.final(&checksum);
+
+    @memcpy(data[0..32], &seed);
+    @memcpy(data[32..64], &public);
+    @memcpy(data[64..96], &checksum);
+
+    try to.writeAll(&data);
+
+    try to.flush();
+
+    return pair;
+}
+
 pub fn loadPrivate(from: *std.Io.Reader) !KeyPair {
     var data: [96]u8 = undefined;
 
