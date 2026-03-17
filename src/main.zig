@@ -44,7 +44,8 @@ pub fn main(init: std.process.Init) !void {
                 try publicFileWriter.interface.writeAll(&pair.public_key);
                 try publicFileWriter.interface.flush();
             },
-            else => @panic("unimplemented"),
+            .Encrypt => {},
+            .Decrypt => {},
         }
     } else {
         try Cli.displayHelp(&stdout.interface);

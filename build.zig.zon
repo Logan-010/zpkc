@@ -2,6 +2,6 @@
     .name = .zpkc,
     .version = "0.0.1",
     .minimum_zig_version = "0.16.0-dev.2682+02142a54d",
-    .paths = .{""},
+    .paths = .{ "src", "build.zig", "build.zig.zon", "README.md", "SPECS.md", "UNLICENSE", ".gitignore" },
     .fingerprint = 0x2385753ab6735509,
 }
