@@ -11,6 +11,7 @@ inFile: ?[]const u8 = null,
 outFile: ?[]const u8 = null,
 recepiants: std.ArrayList([32]u8) = std.ArrayList([32]u8).empty,
 force: bool = false,
+allocator: std.mem.Allocator,
 
 const help =
     \\zpkc: public key based file encryption
@@ -33,8 +34,8 @@ const help =
     \\  -e <key>  add a recepiant for file encryption with a Base64 encoded public key
 ;
 
-pub fn parse(allocator: std.mem.Allocator, io: std.Io, stdout: *std.Io.Writer, args: []const [:0]const u8) !Self {
-    var out: Self = .{};
+pub fn init(allocator: std.mem.Allocator, io: std.Io, stdout: *std.Io.Writer, args: []const [:0]const u8) !Self {
+    var out: Self = .{ .allocator = allocator };
 
     var nextIsPrivatePath = false;
     var nextIsPublicPath = false;
@@ -138,6 +139,10 @@ pub fn parse(allocator: std.mem.Allocator, io: std.Io, stdout: *std.Io.Writer, a
     }
 
     return out;
+}
+
+pub fn deinit(self: *Self) void {
+    self.recepiants.deinit(self.allocator);
 }
 
 pub fn displayHelp(stdout: *std.Io.Writer) !void {
