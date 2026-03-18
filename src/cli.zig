@@ -2,9 +2,9 @@ const std = @import("std");
 
 const Self = @This();
 
-const Mode = enum { GenerateKey, RecreatePublic, Encrypt, Decrypt };
+const Mode = enum { Help, GenerateKey, RecreatePublic, Encrypt, Decrypt };
 
-mode: ?Mode = null,
+mode: Mode = .Help,
 privatePath: []const u8 = "private.key",
 publicPath: []const u8 = "public.key",
 inFile: ?[]const u8 = null,
@@ -90,7 +90,10 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, stdout: *std.Io.Writer, ar
         } else if (arg.len > 1 and arg[0] == '-') {
             for (arg[1..]) |char| {
                 switch (char) {
-                    'h' | 'H' => out.mode = null,
+                    'h' | 'H' => {
+                        out.mode = .Help;
+                        return out;
+                    },
                     'G' => out.mode = .GenerateKey,
                     'R' => out.mode = .RecreatePublic,
                     'E' => out.mode = .Encrypt,

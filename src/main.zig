@@ -24,96 +24,95 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var cli = try Cli.init(gpa.allocator(), runtime.io(), &stdout.interface, args);
     defer cli.deinit();
 
-    if (cli.mode) |mode| {
-        switch (mode) {
-            .GenerateKey => {
-                var privateFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.privatePath, .{ .exclusive = !cli.force });
-                defer privateFile.close(runtime.io());
-                var privateFileBuf: [1024]u8 = undefined;
-                var privateFileWriter = privateFile.writer(runtime.io(), &privateFileBuf);
+    switch (cli.mode) {
+        .GenerateKey => {
+            var privateFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.privatePath, .{ .exclusive = !cli.force });
+            defer privateFile.close(runtime.io());
+            var privateFileBuf: [1024]u8 = undefined;
+            var privateFileWriter = privateFile.writer(runtime.io(), &privateFileBuf);
 
-                const pair = try keys.generatePrivate(runtime.io(), &privateFileWriter.interface);
+            const pair = try keys.generatePrivate(runtime.io(), &privateFileWriter.interface);
 
-                var publicFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.publicPath, .{ .exclusive = !cli.force });
-                defer publicFile.close(runtime.io());
-                var publicFileBuf: [1024]u8 = undefined;
-                var publicFileWriter = publicFile.writer(runtime.io(), &publicFileBuf);
+            var publicFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.publicPath, .{ .exclusive = !cli.force });
+            defer publicFile.close(runtime.io());
+            var publicFileBuf: [1024]u8 = undefined;
+            var publicFileWriter = publicFile.writer(runtime.io(), &publicFileBuf);
 
-                try publicFileWriter.interface.writeAll(&pair.public_key);
-                try publicFileWriter.interface.flush();
+            try publicFileWriter.interface.writeAll(&pair.public_key);
+            try publicFileWriter.interface.flush();
 
-                var encoded: [std.base64.standard.Encoder.calcSize(32)]u8 = undefined;
-                _ = std.base64.standard.Encoder.encode(&encoded, &pair.public_key);
+            var encoded: [std.base64.standard.Encoder.calcSize(32)]u8 = undefined;
+            _ = std.base64.standard.Encoder.encode(&encoded, &pair.public_key);
 
-                try stdout.interface.print("public key: {s}\n", .{encoded});
-                try stdout.interface.flush();
-            },
-            .RecreatePublic => {
-                var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
-                defer privateFile.close(runtime.io());
-                var privateFileBuf: [1024]u8 = undefined;
-                var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
+            try stdout.interface.print("public key: {s}\n", .{encoded});
+            try stdout.interface.flush();
+        },
+        .RecreatePublic => {
+            var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
+            defer privateFile.close(runtime.io());
+            var privateFileBuf: [1024]u8 = undefined;
+            var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
 
-                const pair = try keys.loadPrivate(&privateFileReader.interface);
+            const pair = try keys.loadPrivate(&privateFileReader.interface);
 
-                var publicFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.publicPath, .{ .exclusive = !cli.force });
-                defer publicFile.close(runtime.io());
-                var publicFileBuf: [1024]u8 = undefined;
-                var publicFileWriter = publicFile.writer(runtime.io(), &publicFileBuf);
+            var publicFile = try std.Io.Dir.cwd().createFile(runtime.io(), cli.publicPath, .{ .exclusive = !cli.force });
+            defer publicFile.close(runtime.io());
+            var publicFileBuf: [1024]u8 = undefined;
+            var publicFileWriter = publicFile.writer(runtime.io(), &publicFileBuf);
 
-                try publicFileWriter.interface.writeAll(&pair.public_key);
-                try publicFileWriter.interface.flush();
+            try publicFileWriter.interface.writeAll(&pair.public_key);
+            try publicFileWriter.interface.flush();
 
-                var encoded: [std.base64.standard.Encoder.calcSize(32)]u8 = undefined;
-                _ = std.base64.standard.Encoder.encode(&encoded, &pair.public_key);
+            var encoded: [std.base64.standard.Encoder.calcSize(32)]u8 = undefined;
+            _ = std.base64.standard.Encoder.encode(&encoded, &pair.public_key);
 
-                try stdout.interface.print("public key: {s}\n", .{encoded});
-                try stdout.interface.flush();
-            },
-            .Encrypt => {
-                const inputBuf = try gpa.allocator().alloc(u8, cipher.capacity);
-                defer gpa.allocator().free(inputBuf);
-                var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
-                defer input.close(runtime.io());
-                var inputReader = input.reader(runtime.io(), inputBuf);
+            try stdout.interface.print("public key: {s}\n", .{encoded});
+            try stdout.interface.flush();
+        },
+        .Encrypt => {
+            const inputBuf = try gpa.allocator().alloc(u8, cipher.capacity);
+            defer gpa.allocator().free(inputBuf);
+            var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
+            defer input.close(runtime.io());
+            var inputReader = input.reader(runtime.io(), inputBuf);
 
-                var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
-                defer privateFile.close(runtime.io());
-                var privateFileBuf: [1024]u8 = undefined;
-                var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
+            var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
+            defer privateFile.close(runtime.io());
+            var privateFileBuf: [1024]u8 = undefined;
+            var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
 
-                const pair = try keys.loadPrivate(&privateFileReader.interface);
+            const pair = try keys.loadPrivate(&privateFileReader.interface);
 
-                var output = if (cli.outFile) |path| try std.Io.Dir.cwd().createFile(runtime.io(), path, .{ .exclusive = !cli.force }) else std.Io.File.stdout();
-                defer output.close(runtime.io());
+            var output = if (cli.outFile) |path| try std.Io.Dir.cwd().createFile(runtime.io(), path, .{ .exclusive = !cli.force }) else std.Io.File.stdout();
+            defer output.close(runtime.io());
 
-                const key = try cipher.encodeHeader(runtime.io(), &output, pair, cli.recepiants.items);
+            const key = try cipher.encodeHeader(runtime.io(), &output, pair, cli.recepiants.items);
 
-                try cipher.encrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
-            },
-            .Decrypt => {
-                const inputBuf = try gpa.allocator().alloc(u8, cipher.capacity);
-                defer gpa.allocator().free(inputBuf);
-                var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
-                defer input.close(runtime.io());
-                var inputReader = input.reader(runtime.io(), inputBuf);
+            try cipher.encrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
+        },
+        .Decrypt => {
+            const inputBuf = try gpa.allocator().alloc(u8, cipher.capacity);
+            defer gpa.allocator().free(inputBuf);
+            var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
+            defer input.close(runtime.io());
+            var inputReader = input.reader(runtime.io(), inputBuf);
 
-                var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
-                defer privateFile.close(runtime.io());
-                var privateFileBuf: [1024]u8 = undefined;
-                var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
+            var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
+            defer privateFile.close(runtime.io());
+            var privateFileBuf: [1024]u8 = undefined;
+            var privateFileReader = privateFile.reader(runtime.io(), &privateFileBuf);
 
-                const pair = try keys.loadPrivate(&privateFileReader.interface);
+            const pair = try keys.loadPrivate(&privateFileReader.interface);
 
-                var output = if (cli.outFile) |path| try std.Io.Dir.cwd().createFile(runtime.io(), path, .{ .exclusive = !cli.force }) else std.Io.File.stdout();
-                defer output.close(runtime.io());
+            var output = if (cli.outFile) |path| try std.Io.Dir.cwd().createFile(runtime.io(), path, .{ .exclusive = !cli.force }) else std.Io.File.stdout();
+            defer output.close(runtime.io());
 
-                const key = try cipher.decodeHeader(&inputReader.interface, pair);
+            const key = try cipher.decodeHeader(&inputReader.interface, pair);
 
-                try cipher.decrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
-            },
-        }
-    } else {
-        try Cli.displayHelp(&stdout.interface);
+            try cipher.decrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
+        },
+        .Help => {
+            try Cli.displayHelp(&stdout.interface);
+        },
     }
 }
