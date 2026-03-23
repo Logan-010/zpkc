@@ -74,6 +74,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
             defer gpa.allocator().free(inputBuf);
             var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
             defer input.close(runtime.io());
+            const total = try input.length(runtime.io());
             var inputReader = input.reader(runtime.io(), inputBuf);
 
             var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
@@ -88,13 +89,14 @@ pub fn main(init: std.process.Init.Minimal) !void {
 
             const key = try cipher.encodeHeader(runtime.io(), &output, pair, cli.recepiants.items);
 
-            try cipher.encrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
+            try cipher.encrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key, &stdout.interface, total);
         },
         .Decrypt => {
             const inputBuf = try gpa.allocator().alloc(u8, cipher.capacity);
             defer gpa.allocator().free(inputBuf);
             var input = if (cli.inFile) |file| try std.Io.Dir.cwd().openFile(runtime.io(), file, .{}) else std.Io.File.stdin();
             defer input.close(runtime.io());
+            const total = try input.length(runtime.io());
             var inputReader = input.reader(runtime.io(), inputBuf);
 
             var privateFile = try std.Io.Dir.cwd().openFile(runtime.io(), cli.privatePath, .{});
@@ -107,9 +109,10 @@ pub fn main(init: std.process.Init.Minimal) !void {
             var output = if (cli.outFile) |path| try std.Io.Dir.cwd().createFile(runtime.io(), path, .{ .exclusive = !cli.force }) else std.Io.File.stdout();
             defer output.close(runtime.io());
 
-            const key = try cipher.decodeHeader(&inputReader.interface, pair);
+            const dat = try cipher.decodeHeader(&inputReader.interface, pair);
+            const key = dat.key;
 
-            try cipher.decrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key);
+            try cipher.decrypt(gpa.allocator(), runtime.io(), &inputReader.interface, &output, key, &stdout.interface, total - dat.size);
         },
         .Help => {
             try Cli.displayHelp(&stdout.interface);

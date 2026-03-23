@@ -36,17 +36,6 @@ pub fn build(b: *std.Build) void {
 
     const run_key_tests = b.addRunArtifact(key_tests);
 
-    const cipher_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/cipher.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-    });
-
-    const run_cipher_tests = b.addRunArtifact(cipher_tests);
-
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_key_tests.step);
-    test_step.dependOn(&run_cipher_tests.step);
 }

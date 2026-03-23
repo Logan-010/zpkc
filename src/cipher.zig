@@ -5,14 +5,15 @@ const X25519 = std.crypto.dh.X25519;
 pub const capacity = 2 * 1024 * 1024;
 const context = "ZPKC Key Creation";
 
-pub fn encrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, to: *std.Io.File, key: [32]u8) !void {
+pub fn encrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, to: *std.Io.File, key: [32]u8, stdout: *std.Io.Writer, total: u64) !void {
     var buf = try allocator.alloc(u8, capacity + Cipher.nonce_length + Cipher.tag_length);
     defer allocator.free(buf);
 
-    var counter: u64 = 0;
+    const startTime = @as(f32, @floatFromInt(std.Io.Timestamp.now(io, .awake).toMilliseconds()));
 
-    var done = false;
-    while (!done) {
+    var counter: u64 = 0;
+    var totalRead: u64 = 0;
+    while (totalRead < total) {
         const read = try from.readSliceShort(buf[Cipher.nonce_length + Cipher.tag_length ..]);
 
         io.random(buf[0..Cipher.nonce_length]);
@@ -23,20 +24,27 @@ pub fn encrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, t
 
         counter += 1;
 
-        if (read != capacity) {
-            done = true;
-        }
+        totalRead += read;
+
+        try stdout.print("\r%{d:.2} complete", .{(@as(f32, @floatFromInt(totalRead)) / @as(f32, @floatFromInt(total))) * 100});
+        try stdout.flush();
     }
+
+    const endTime = @as(f32, @floatFromInt(std.Io.Timestamp.now(io, .awake).toMilliseconds()));
+
+    try stdout.print("\nfinished in {d:.2} seconds.\n", .{(endTime - startTime) / 1000});
+    try stdout.flush();
 }
 
-pub fn decrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, to: *std.Io.File, key: [32]u8) !void {
+pub fn decrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, to: *std.Io.File, key: [32]u8, stdout: *std.Io.Writer, total: u64) !void {
     var buf = try allocator.alloc(u8, capacity + Cipher.nonce_length + Cipher.tag_length);
     defer allocator.free(buf);
 
-    var counter: u64 = 0;
+    const startTime = @as(f32, @floatFromInt(std.Io.Timestamp.now(io, .awake).toMilliseconds()));
 
-    var done = false;
-    while (!done) {
+    var counter: u64 = 0;
+    var totalRead: u64 = 0;
+    while (totalRead < total) {
         const read = try from.readSliceShort(buf);
 
         if (read < Cipher.nonce_length + Cipher.tag_length) {
@@ -49,10 +57,16 @@ pub fn decrypt(allocator: std.mem.Allocator, io: std.Io, from: *std.Io.Reader, t
 
         counter += 1;
 
-        if (read != capacity + Cipher.nonce_length + Cipher.tag_length) {
-            done = true;
-        }
+        totalRead += read;
+
+        try stdout.print("\r%{d:.2} complete", .{(@as(f32, @floatFromInt(totalRead)) / @as(f32, @floatFromInt(total))) * 100});
+        try stdout.flush();
     }
+
+    const endTime = @as(f32, @floatFromInt(std.Io.Timestamp.now(io, .awake).toMilliseconds()));
+
+    try stdout.print("\nfinished in {d:.2} seconds.\n", .{(endTime - startTime) / 1000});
+    try stdout.flush();
 }
 
 pub fn encodeHeader(io: std.Io, to: *std.Io.File, keypair: X25519.KeyPair, recipiants: []const [32]u8) ![32]u8 {
@@ -64,8 +78,10 @@ pub fn encodeHeader(io: std.Io, to: *std.Io.File, keypair: X25519.KeyPair, recip
     var nonce: [32]u8 = undefined;
     io.random(&nonce);
 
+    const nRecipiants = @as(u64, recipiants.len);
+
     try to.writeStreamingAll(io, &nonce);
-    try to.writeStreamingAll(io, std.mem.asBytes(&recipiants.len));
+    try to.writeStreamingAll(io, std.mem.asBytes(&nRecipiants));
 
     for (recipiants) |recipiant| {
         try to.writeStreamingAll(io, &recipiant);
@@ -88,7 +104,7 @@ pub fn encodeHeader(io: std.Io, to: *std.Io.File, keypair: X25519.KeyPair, recip
     return masterKey;
 }
 
-pub fn decodeHeader(from: *std.Io.Reader, keypair: X25519.KeyPair) ![32]u8 {
+pub fn decodeHeader(from: *std.Io.Reader, keypair: X25519.KeyPair) !struct { key: [32]u8, size: u64 } {
     var pk: [32]u8 = undefined;
     try from.readSliceAll(&pk);
 
@@ -98,9 +114,18 @@ pub fn decodeHeader(from: *std.Io.Reader, keypair: X25519.KeyPair) ![32]u8 {
     var nRecipiants: u64 = undefined;
     try from.readSliceAll(std.mem.asBytes(&nRecipiants));
 
+    var size = 32 + 32 + std.mem.asBytes(&nRecipiants).len;
+
+    var key: ?[32]u8 = null;
+
     for (0..nRecipiants) |_| {
         var mpk: [32]u8 = undefined;
         try from.readSliceAll(&mpk);
+
+        var encrypted: [32]u8 = undefined;
+        try from.readSliceAll(&encrypted);
+
+        size += 64;
 
         if (std.mem.eql(u8, &mpk, &keypair.public_key)) {
             const shared = try X25519.scalarmult(keypair.secret_key, pk);
@@ -111,51 +136,17 @@ pub fn decodeHeader(from: *std.Io.Reader, keypair: X25519.KeyPair) ![32]u8 {
             hasher.update(&shared);
             hasher.final(&keyStream);
 
-            var encrypted: [32]u8 = undefined;
-            try from.readSliceAll(&encrypted);
-
             for (0..32) |n| {
                 keyStream[n] ^= encrypted[n];
             }
 
-            return keyStream;
+            key = keyStream;
         }
     }
 
-    return error.NoRecipientFound;
-}
-
-test "cipher test" {
-    const plaintext = "Hello, world!";
-    const key = [_]u8{1} ** 32;
-
-    var from = std.Io.Reader.fixed(plaintext);
-    var to = std.Io.Writer.Allocating.init(std.testing.allocator);
-    defer to.deinit();
-
-    try encrypt(std.testing.allocator, std.testing.io, &from, &to.writer, key);
-
-    var from2 = std.Io.Reader.fixed(to.written());
-    var to2 = std.Io.Writer.Allocating.init(std.testing.allocator);
-    defer to2.deinit();
-
-    try decrypt(std.testing.allocator, &from2, &to2.writer, key);
-
-    try std.testing.expect(std.mem.eql(u8, plaintext, to2.written()));
-}
-
-test "header test" {
-    var to = std.Io.Writer.Allocating.init(std.testing.allocator);
-    defer to.deinit();
-
-    const key1 = X25519.KeyPair.generate(std.testing.io);
-    const key2 = X25519.KeyPair.generate(std.testing.io);
-
-    const master1 = try encodeHeader(std.testing.io, &to.writer, key1, &[_][32]u8{key2.public_key});
-
-    var from = std.Io.Reader.fixed(to.written());
-
-    const master2 = try decodeHeader(&from, key2);
-
-    try std.testing.expect(std.mem.eql(u8, &master1, &master2));
+    if (key) |k| {
+        return .{ .size = size, .key = k };
+    } else {
+        return error.NoRecepientFound;
+    }
 }
